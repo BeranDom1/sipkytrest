@@ -2,6 +2,7 @@
 require __DIR__ . '/header.php';
 require __DIR__ . '/common.php';
 require_once __DIR__ . '/minitabulka_serazeni.php'; // <— přidáno
+require_once __DIR__ . '/league_table_rules.php';
 
 $liga_id   = _safe_liga_id();
 $rocnik_id = _active_rocnik_id($conn);
@@ -76,6 +77,8 @@ function load_league_standings(mysqli $conn, int $seasonId, int $leagueId): arra
 }
 
 $rows = load_league_standings($conn, $rocnik_id, $liga_id);
+$tableRules = league_table_rules($rocnik_id, $liga_id);
+$rows = league_table_order_withdrawals($rows, $tableRules['withdrawn_player_ids']);
 
 if (!$rows) {
     $nadpis = _liga_name($conn, $liga_id) . ' – ' . _rocnik_name($conn, $rocnik_id);
@@ -132,8 +135,8 @@ if (count($womenGroups) === 2 && in_array($liga_id, $womenLeagueIds, true)) {
 $nadpis = _liga_name($conn, $liga_id) . ' – ' . _rocnik_name($conn, $rocnik_id);
 
 // Pravidla zvýraznění postupových a sestupových míst.
-$promotionPlaces = $liga_id === 1 ? 3 : 2;
-$relegationPlaces = $liga_id === 1 ? 4 : 2;
+$promotionPlaces = $tableRules['promotion_places'];
+$relegationPlaces = $tableRules['relegation_places'];
 ?>
 <main id="content" class="nk-content nk-content--flat">
   <h2><?= htmlspecialchars($nadpis) ?></h2>
@@ -144,23 +147,28 @@ $relegationPlaces = $liga_id === 1 ? 4 : 2;
       </tr></thead>
       <tbody>
      <?php
-$totalPlayers = count($rows);
+$activePlayers = count(array_filter($rows, static function(array $row): bool {
+    return !$row['withdrawn'];
+}));
 $i = 1;
 
 foreach ($rows as $row):
 
   $cls = '';
 
-  if ($i <= $promotionPlaces) {
+  if ($row['withdrawn']) {
+    $cls = ' class="league-row--withdrawn"';
+  }
+  elseif ($i <= $promotionPlaces) {
     $cls = ' class="league-row--promotion"';
   }
-  elseif ($i > $totalPlayers - $relegationPlaces) {
+  elseif ($i > $activePlayers - $relegationPlaces) {
     $cls = ' class="league-row--relegation"';
   }
 ?>
         <tr<?= $cls ?>>
           <td data-label="Poř."><?= $i++ ?>.</td>
-          <td data-label="Hráč"><?= htmlspecialchars($row['jmeno']) ?></td>
+          <td data-label="Hráč"><?php if ($row['withdrawn']): ?><s><?= htmlspecialchars($row['jmeno']) ?></s><span class="league-withdrawal-note">Hráč odstoupil</span><?php else: ?><?= htmlspecialchars($row['jmeno']) ?><?php endif; ?></td>
           <td data-label="Z"><?= (int)$row['Z'] ?></td>
           <td data-label="V"><?= (int)$row['V'] ?></td>
           <td data-label="P"><?= (int)$row['P'] ?></td>
